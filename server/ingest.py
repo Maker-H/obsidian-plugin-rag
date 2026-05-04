@@ -9,6 +9,7 @@ from vault import scan_vault
 
 
 def get_collection():
+    """ChromaDB 컬렉션을 반환한다. 없으면 코사인 거리 설정으로 새로 생성한다."""
     client = chromadb.PersistentClient(path=CHROMA_PATH)
     return client.get_or_create_collection(
         name=COLLECTION_NAME,
@@ -17,6 +18,7 @@ def get_collection():
 
 
 def ingest_file(path: Path, collection) -> int:
+    """파일 하나를 추출·청킹·임베딩하여 ChromaDB에 upsert하고 저장된 청크 수를 반환한다."""
     pages = extract(path)
     if not pages:
         return 0
@@ -51,6 +53,7 @@ def ingest_vault(
     include_paths: list[str] | None = None,
     exclude_paths: list[str] | None = None,
 ) -> list[dict]:
+    """볼트를 스캔하여 조건에 맞는 모든 파일을 ChromaDB에 인제스트한다."""
     collection = get_collection()
     results = []
     for path in scan_vault(vault_path, include_extensions, include_paths, exclude_paths):

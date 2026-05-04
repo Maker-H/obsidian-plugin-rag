@@ -4,10 +4,11 @@ import fitz
 from pptx import Presentation
 from config import OCR_DPI, CHUNK_MIN_CHARS
 
-_ocr_reader = None
+_ocr_reader = None  # EasyOCR 싱글턴 — 최초 호출 시 초기화
 
 
 def _get_ocr():
+    """EasyOCR 리더를 반환한다. 최초 호출 시 한국어·영어 모델을 로드한다."""
     global _ocr_reader
     if _ocr_reader is None:
         import easyocr
@@ -16,6 +17,7 @@ def _get_ocr():
 
 
 def _ocr_page(page) -> str:
+    """PDF 페이지를 PNG 이미지로 렌더링한 뒤 OCR로 텍스트를 추출한다."""
     pix = page.get_pixmap(dpi=OCR_DPI)
     img_bytes = pix.tobytes("png")
     results = _get_ocr().readtext(img_bytes, detail=0, paragraph=True)
@@ -23,6 +25,7 @@ def _ocr_page(page) -> str:
 
 
 def extract_pdf(path: Path) -> list[dict]:
+    """PDF에서 페이지별 텍스트를 추출한다. 텍스트 레이어가 없으면 OCR로 보완한다."""
     doc = fitz.open(str(path))
     pages = []
     for i, page in enumerate(doc):
@@ -36,6 +39,7 @@ def extract_pdf(path: Path) -> list[dict]:
 
 
 def extract_pptx(path: Path) -> list[dict]:
+    """PPTX의 모든 텍스트 프레임에서 슬라이드별 텍스트를 추출한다."""
     prs = Presentation(str(path))
     slides = []
     for i, slide in enumerate(prs.slides):
@@ -52,6 +56,7 @@ def extract_pptx(path: Path) -> list[dict]:
 
 
 def _strip_markdown(text: str) -> str:
+    """임베딩에 적합한 평문을 얻기 위해 Markdown 문법을 제거한다."""
     text = re.sub(r"^---[\s\S]*?---\n?", "", text, count=1)          # YAML frontmatter
     text = re.sub(r"\[\[([^\]|]+\|)?([^\]]+)\]\]", r"\2", text)      # [[link|alias]] → alias
     text = re.sub(r"```[\s\S]*?```", "", text)                         # 코드 블록
@@ -67,6 +72,7 @@ def _strip_markdown(text: str) -> str:
 
 
 def extract_text(path: Path) -> list[dict]:
+    """Markdown·텍스트 파일을 단락 단위로 묶어 청크 페이지 목록을 반환한다."""
     raw = path.read_text(encoding="utf-8", errors="ignore")
     if path.suffix.lower() in (".md", ".markdown"):
         raw = _strip_markdown(raw)
@@ -87,6 +93,7 @@ def extract_text(path: Path) -> list[dict]:
 
 
 def extract(path: Path) -> list[dict]:
+    """파일 확장자에 따라 알맞은 추출 함수로 분기한다."""
     suffix = path.suffix.lower()
     if suffix == ".pdf":
         return extract_pdf(path)

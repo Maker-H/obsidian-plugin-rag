@@ -13,6 +13,7 @@ app = FastAPI()
 
 @dataclass
 class _IngestState:
+    """백그라운드 인제스트 작업의 실행 상태를 스레드 안전하게 관리하는 컨테이너."""
     running: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -28,12 +29,14 @@ app.add_middleware(
 
 
 class SearchRequest(BaseModel):
+    """/search 엔드포인트의 요청 바디."""
     query: str
     n_results: int = 5
     current_file: str = ""
 
 
 class IngestRequest(BaseModel):
+    """/ingest 엔드포인트의 요청 바디."""
     vault_path: str = VAULT_PATH
     include_extensions: list[str] = []
     include_paths: list[str] = []
@@ -42,6 +45,7 @@ class IngestRequest(BaseModel):
 
 @app.post("/search")
 def search(req: SearchRequest):
+    """쿼리를 임베딩하여 파일명 기준으로 중복 제거한 상위 의미 유사 결과를 반환한다."""
     collection = get_collection()
     if collection.count() == 0:
         return {"results": []}
@@ -79,6 +83,7 @@ def search(req: SearchRequest):
 
 
 def _run_ingest(req: IngestRequest) -> None:
+    """백그라운드 스레드에서 ingest_vault를 실행하고 완료 시 running 플래그를 해제한다."""
     try:
         ingest_vault(
             req.vault_path,
@@ -93,6 +98,7 @@ def _run_ingest(req: IngestRequest) -> None:
 
 @app.post("/ingest")
 def ingest(req: IngestRequest, background_tasks: BackgroundTasks):
+    """백그라운드 인제스트를 시작한다. 이미 실행 중이면 즉시 거부한다."""
     with _ingest_state.lock:
         if _ingest_state.running:
             return {"status": "already_running"}
@@ -103,4 +109,5 @@ def ingest(req: IngestRequest, background_tasks: BackgroundTasks):
 
 @app.get("/status")
 def status():
+    """현재 청크 총 개수와 인제스트 실행 여부를 반환한다."""
     return {"total_chunks": get_collection().count(), "ingest_running": _ingest_state.running}
