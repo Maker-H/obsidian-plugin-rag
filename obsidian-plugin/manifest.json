@@ -1,0 +1,9 @@
+﻿{
+  "id": "vault-rag",
+  "name": "Vault RAG",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "현재 노트와 관련된 PDF/PPTX 자료를 자동으로 추천합니다.",
+  "author": "Heesom",
+  "isDesktopOnly": true
+}

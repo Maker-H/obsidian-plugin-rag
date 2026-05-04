@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+.ruff_cache/
+
+# Virtual environment
+server/venv/
+server/.venv/
+venv/
+.venv/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Vector DB / data
+server/chroma_db/
+server/data/
+*.db
+*.sqlite
+
+# Node.js
+obsidian-plugin/node_modules/
+
+# Obsidian plugin build output
+obsidian-plugin/main.js
+obsidian-plugin/main.js.map
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo

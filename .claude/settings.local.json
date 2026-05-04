@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m mypy chunker.py config.py embedder.py ingest.py search_api.py --ignore-missing-imports)",
+      "Bash(python -m py_compile chunker.py config.py embedder.py ingest.py search_api.py)"
+    ]
+  }
+}
