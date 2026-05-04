@@ -45,10 +45,15 @@ def ingest_file(path: Path, collection) -> int:
     return len(chunks)
 
 
-def ingest_vault(vault_path: str = VAULT_PATH) -> list[dict]:
+def ingest_vault(
+    vault_path: str = VAULT_PATH,
+    include_extensions: list[str] | None = None,
+    include_paths: list[str] | None = None,
+    exclude_paths: list[str] | None = None,
+) -> list[dict]:
     collection = get_collection()
     results = []
-    for path in scan_vault(vault_path):
+    for path in scan_vault(vault_path, include_extensions, include_paths, exclude_paths):
         count = ingest_file(path, collection)
         print(f"[ingest] {path.name}: {count} chunks")
         results.append({"file": path.name, "chunks": count})

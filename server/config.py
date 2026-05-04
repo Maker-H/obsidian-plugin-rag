@@ -11,3 +11,7 @@ CHROMA_PATH = os.getenv("CHROMA_PATH", str(Path(__file__).parent / "chroma_db"))
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "500"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "100"))
 COLLECTION_NAME = "rag_vault"
+
+OCR_DPI = int(os.getenv("OCR_DPI", "150"))
+CHUNK_MIN_CHARS = int(os.getenv("CHUNK_MIN_CHARS", "400"))
+QUERY_MAX_CHARS = int(os.getenv("QUERY_MAX_CHARS", "2000"))

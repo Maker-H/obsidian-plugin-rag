@@ -5,15 +5,24 @@ const VIEW_TYPE = "vault-rag-related";
 interface RagSettings {
   apiUrl: string;
   nResults: number;
+  fileExtensions: string;
+  includePaths: string;
+  excludePaths: string;
 }
 
 const DEFAULT_SETTINGS: RagSettings = {
   apiUrl: "http://localhost:8000",
   nResults: 5,
+  fileExtensions: ".md, .pdf, .txt",
+  includePaths: "",
+  excludePaths: "",
 };
 
+function parseList(raw: string): string[] {
+  return raw.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 interface SearchResult {
-  text: string;
   score: number;
   filename: string;
   file_path: string;
@@ -79,6 +88,7 @@ class RelatedDocsView extends ItemView {
         body: JSON.stringify({
           query: content.slice(0, 2000),
           n_results: this.settings.nResults,
+          current_file: file.name,
         }),
         throw: false,
       });
@@ -131,21 +141,34 @@ class RelatedDocsView extends ItemView {
     for (const result of results) {
       const card = el.createDiv({ cls: "rag-card" });
 
-      const meta = card.createDiv({ cls: "rag-card-meta" });
-      meta.createEl("span", { text: result.filename, cls: "rag-filename" });
-      meta.createEl("span", { text: `p.${result.page}`, cls: "rag-page" });
-      meta.createEl("span", {
+      card.createEl("span", { text: result.filename, cls: "rag-filename" });
+      card.createEl("span", {
         text: `${Math.round(result.score * 100)}%`,
         cls: "rag-score",
       });
 
-      card.createEl("p", { text: result.text.slice(0, 200) + (result.text.length > 200 ? "…" : ""), cls: "rag-chunk" });
+      card.addEventListener("click", (e) => this.openResult(result, e.ctrlKey));
 
-      card.addEventListener("click", () => this.openResult(result));
+      card.addEventListener("mouseover", (event) => {
+        if (!event.ctrlKey) return;
+        const vaultBase = (this.app.vault.adapter as any).basePath as string;
+        const filePath = result.file_path.replace(/\\/g, "/");
+        const vaultNorm = vaultBase.replace(/\\/g, "/");
+        if (!filePath.startsWith(vaultNorm)) return;
+        const relative = filePath.slice(vaultNorm.length).replace(/^\//, "");
+        this.app.workspace.trigger("hover-link", {
+          event,
+          source: VIEW_TYPE,
+          hoverParent: card,
+          targetEl: card,
+          linktext: relative,
+          sourcePath: relative,
+        });
+      });
     }
   }
 
-  private async openResult(result: SearchResult) {
+  private async openResult(result: SearchResult, newPane = false) {
     const vaultBase = (this.app.vault.adapter as any).basePath as string;
     const filePath = result.file_path.replace(/\\/g, "/");
     const vaultNorm = vaultBase.replace(/\\/g, "/");
@@ -154,7 +177,11 @@ class RelatedDocsView extends ItemView {
       const relative = filePath.slice(vaultNorm.length).replace(/^\//, "");
       const vFile = this.app.vault.getAbstractFileByPath(relative);
       if (vFile) {
-        await this.app.workspace.openLinkText(relative, "", false);
+        const isPdf = relative.toLowerCase().endsWith(".pdf");
+        const linkText = isPdf && result.page > 0
+          ? `${relative}#page=${result.page}`
+          : relative;
+        await this.app.workspace.openLinkText(linkText, "", newPane);
         return;
       }
     }
@@ -201,6 +228,53 @@ class RagSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           })
       );
+
+    containerEl.createEl("h3", { text: "인제스트 설정" });
+
+    new Setting(containerEl)
+      .setName("파일 포맷")
+      .setDesc("임베딩할 확장자 (쉼표 구분, 예: .md, .pdf, .txt)")
+      .addText((t) =>
+        t.setPlaceholder(".md, .pdf, .txt")
+          .setValue(this.plugin.settings.fileExtensions)
+          .onChange(async (v) => {
+            this.plugin.settings.fileExtensions = v;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("포함 폴더")
+      .setDesc("이 폴더 아래만 인제스트 (쉼표 구분, 비어있으면 전체)")
+      .addText((t) =>
+        t.setPlaceholder("Notes/, Research/")
+          .setValue(this.plugin.settings.includePaths)
+          .onChange(async (v) => {
+            this.plugin.settings.includePaths = v;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("제외 폴더")
+      .setDesc("인제스트에서 제외할 폴더 (쉼표 구분)")
+      .addText((t) =>
+        t.setPlaceholder("Archive/, Templates/")
+          .setValue(this.plugin.settings.excludePaths)
+          .onChange(async (v) => {
+            this.plugin.settings.excludePaths = v;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Vault 인제스트")
+      .setDesc("현재 설정으로 서버에 인제스트를 실행합니다.")
+      .addButton((btn) =>
+        btn.setButtonText("인제스트 실행")
+          .setCta()
+          .onClick(() => this.plugin.runIngest())
+      );
   }
 }
 
@@ -224,6 +298,12 @@ export default class RagPlugin extends Plugin {
       id: "open-related-docs",
       name: "관련 자료 패널 열기",
       callback: () => this.activateView(),
+    });
+
+    this.addCommand({
+      id: "run-ingest",
+      name: "Vault 인제스트 실행",
+      callback: () => this.runIngest(),
     });
 
     this.addSettingTab(new RagSettingTab(this.app, this));
@@ -254,6 +334,35 @@ export default class RagPlugin extends Plugin {
 
   refreshView() {
     if (this.view) this.view.updateSettings(this.settings);
+  }
+
+  async runIngest() {
+    try {
+      const resp = await requestUrl({
+        url: `${this.settings.apiUrl}/ingest`,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vault_path: (this.app.vault.adapter as any).basePath,
+          include_extensions: parseList(this.settings.fileExtensions),
+          include_paths: parseList(this.settings.includePaths),
+          exclude_paths: parseList(this.settings.excludePaths),
+        }),
+        throw: false,
+      });
+      if (resp.status === 200) {
+        const { status } = resp.json;
+        if (status === "already_running") {
+          new Notice("인덱싱이 이미 진행 중입니다.");
+        } else {
+          new Notice("백그라운드 인덱싱 시작됨.");
+        }
+      } else {
+        new Notice(`Ingest 실패 (${resp.status})`);
+      }
+    } catch {
+      new Notice("서버에 연결할 수 없습니다.");
+    }
   }
 
   async loadSettings() {
