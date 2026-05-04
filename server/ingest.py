@@ -26,7 +26,7 @@ def ingest_file(path: Path, collection) -> int:
         for i, chunk in enumerate(chunk_text(page["text"])):
             chunks.append(chunk)
             metas.append({
-                "file_path": str(path).replace("\\", "/"),
+                "file_path": path.as_posix(),
                 "filename": path.name,
                 "page": page["page"],
                 "chunk_index": i,

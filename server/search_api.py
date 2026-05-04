@@ -1,6 +1,7 @@
 ﻿from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+import chromadb.errors
 from config import VAULT_PATH, COLLECTION_NAME
 from embedder import embed_one
 from ingest import ingest_vault, get_collection
@@ -27,12 +28,17 @@ class IngestRequest(BaseModel):
 @app.post("/search")
 def search(req: SearchRequest):
     collection = get_collection()
+    if collection.count() == 0:
+        return {"results": []}
     embedding = embed_one(req.query[:2000])
-    results = collection.query(
-        query_embeddings=[embedding],
-        n_results=req.n_results,
-        include=["documents", "metadatas", "distances"],
-    )
+    try:
+        results = collection.query(
+            query_embeddings=[embedding],
+            n_results=req.n_results,
+            include=["documents", "metadatas", "distances"],
+        )
+    except chromadb.errors.InternalError:
+        return {"results": []}
     items = []
     for doc, meta, dist in zip(
         results["documents"][0],

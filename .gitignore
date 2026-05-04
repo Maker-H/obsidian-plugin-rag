@@ -43,3 +43,6 @@ Desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Claude
+.claude/
